@@ -9,7 +9,19 @@ import os, secrets
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ["FLASK_SECRET_KEY"]
 lobbies = {}
+player_tokens = {}
+PAGES_ORIGIN = "https://brianjiang88.github.io"
 lobby_routes = Blueprint("lobby", __name__, url_prefix="/lobbies/<lobby_id>")
+
+
+@app.after_request
+def allow_pages_frontend(response):
+    if request.headers.get("Origin") == PAGES_ORIGIN:
+        response.headers["Access-Control-Allow-Origin"] = PAGES_ORIGIN
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+        response.headers["Vary"] = "Origin"
+    return response
 
 @app.get("/")
 def home():
@@ -23,6 +35,8 @@ def create_lobby():
         if lobby_id not in lobbies:
             break
     lobbies[lobby_id] = GameState()
+    if request.accept_mimetypes.best == "application/json":
+        return {"lobby_id": lobby_id}, 201
     return redirect(url_for("lobby.lobby_page", lobby_id=lobby_id), code=303)
 
 @app.post("/join")
@@ -50,6 +64,10 @@ def lobby_page():
 
 
 def current_player_id():
+    authorization = request.headers.get("Authorization", "")
+    if authorization.startswith("Bearer "):
+        player_id = player_tokens.get(g.lobby_id, {}).get(authorization[7:])
+        return player_id if player_id in g.game.players else None
     player_id = session.get("memberships", {}).get(g.lobby_id)
     if player_id in g.game.players:
         return player_id
@@ -83,6 +101,10 @@ def post_players():
         try:
             name = body["name"].strip()
             player_id = g.game.join_player(Player(name))
+            if request.headers.get("Origin") == PAGES_ORIGIN:
+                token = secrets.token_urlsafe(32)
+                player_tokens.setdefault(g.lobby_id, {})[token] = player_id
+                return {"name": name, "token": token}, 201
             session["memberships"] = {**session.get("memberships", {}), g.lobby_id: player_id}
             return {"name": name}, 201
         except ValueError as ve:

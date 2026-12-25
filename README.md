@@ -1,1 +1,18 @@
-# secret-hitler
+# Secret Hitler Online
+
+The Flask app runs the game server on Render. The static frontend in `client/`
+can be published at `https://brianjiang88.github.io/secret-hitler/` with GitHub
+Pages. The frontend calls the Render server at
+`https://secret-hitler-yqoq.onrender.com` for lobby and game actions.
+
+## Deploy
+
+1. Deploy the updated `server.py` to Render first. Keep `FLASK_SECRET_KEY` set.
+2. In this repository's GitHub **Settings → Pages**, choose **GitHub Actions** as
+   the build and deployment source.
+3. Push the `client/` directory and `.github/workflows/pages.yml` to `main`.
+4. Open `https://brianjiang88.github.io/secret-hitler/` and create a lobby.
+
+The Render URL remains the API endpoint. Player tokens are stored in the
+browser's session storage and are lost when that tab is closed. As before,
+active lobbies live only in server memory and disappear when Render restarts.

@@ -1,0 +1,866 @@
+<!doctype html>
+    <html lang="en">
+        <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>Lobby</title>
+            <link rel="stylesheet" href="lobby.css">
+        </head>
+        <body>
+        <main class="room">
+        <header class="room-header"><div><a href="./">Game rooms</a><h1>Secret Hitler<span>.</span></h1></div>
+            <div class="room-code">Lobby code <code><span id="lobby-code"></span></code></div>
+        </header>
+        <div class="board" aria-label="Policy board">
+            <p id="num-liberal" hidden></p><p id="num-fascist" hidden></p><p id="election-tracker" hidden></p>
+        </div>
+        <div class="room-layout">
+        <section class="play-panel">
+        <h2 id="game-phase">Lobby</h2>
+        <form id="join-form">
+            <label>Your Name: <input id="name" required></label>
+            <button type="submit"> Join </button>
+        </form>
+
+        <p id="join-status"></p>
+        <p id="death-status" role="status" hidden><strong>You are dead.</strong></p>
+        <details id="role-panel" hidden><summary>Your private role</summary><pre id="role-reveal" hidden></pre></details>
+        <button id="acknowledge" type="button" hidden>Acknowledge Role</button>
+        <p id="acknowledged-role"></p>
+        <p id="nomination-status"></p>
+        <div id="nomination-controls" hidden>
+            <label for="nominee-select">Choose a chancellor</label>
+            <select id="nominee-select"></select>
+            <button id="nominate-button" type="button">Nominate</button>
+        </div>
+        <div id="voting-controls" hidden>
+            <button id="vote-ja" type="button">Ja</button>
+            <button id="vote-nein" type="button">Nein</button>
+            <p id="vote-status" role="status"></p>
+            <p id="vote-monitor"></p>
+        </div>
+        <div id="legislation-controls" hidden>
+            <h2>Legislation Session</h2>
+            <p id="legislation-status"></p>
+            <p id="drawing-status"></p>
+            <p id="proposing-status"></p>
+            <p id="veto-status" hidden></p>
+            <button id="draw-cards" hidden>Draw 3 Policy Cards</button>
+            <div id="president-discard-controls" hidden>
+                <label for="president-discard-select">Choose a policy to discard and propose the other two policies:</label>
+                <select id="president-discard-select"></select>
+                <button id="president-discard" type="button">Discard</button>
+            </div>            
+            <div id="president-veto-controls" hidden>
+                <button id="accept" type="button">Accept Veto</button>
+                <button id="reject" type="button">Reject Veto</button>
+            </div>
+            <div id="chancellor-enact-controls" hidden>
+                <label for="chancellor-enact-select">Choose a policy to enact:</label>
+                <select id="chancellor-enact-select"></select>
+                <button id="chancellor-enact" type="button">Enact</button>
+                <div id="veto-request-controls" hidden>
+                    <label for="chancellor-request-veto">Five fascist policies have been enacted, and you may request a veto:</label>
+                    <button id="chancellor-request-veto" type="button">Request a Veto</button>
+                </div>
+            </div>          
+            <!-- <button id="president-propose">Propose a Policy</button> -->
+        </div>
+        <div id="execaction-controls" hidden>
+            <h2>Executive Action</h2>
+            <p id="executive-action-status"></p>
+            <div id="policy-peek-controls">
+                <label for="policy-peek-button">Take a peek at the top three policy cards:</label>
+                <button id="policy-peek-button" type="button">Peek</button>
+                <!-- <button id="acknowledge-policy-peek">Acknowledge Policies</button> -->
+            </div>
+            <div id="investigate-loyalty-controls">
+                <label for="investigate-loyalty-select">Choose a player and investigate their loyalty:</label>
+                <select id="investigate-loyalty-select"></select>
+                <button id="investigate-loyalty-button" type="button">Investigate</button>
+                <!-- <button id="acknowledge-loyalty">Acknowledge Loyalty</button> -->
+            </div>
+            <div id="special-election-controls">
+                <label for="special-election-select">Choose a player to appoint as the next President:</label>
+                <select id="special-election-select"></select>
+                <button id="special-election-button" type="button">Appoint</button>
+                <!-- <button id="acknowledge-special-election">Acknowledge Special Election</button> -->
+            </div>
+            <div id="execute-controls">
+                <label for="execute-select">Choose a player to remove from the game:</label>
+                <select id="execute-select"></select>
+                <button id="execute-button" type="button">Execute</button>
+                <!-- <button id="acknowledge-execute">Acknowledge Execution</button> -->
+            </div>
+        </div>
+        <p id="message" role="status"></p>
+        <button id="start-game" type="button" hidden>Start Game</button>
+        <section id="endgame" aria-labelledby="endgame-heading" hidden>
+            <h2 id="endgame-heading"></h2>
+            <ul id="endgame-roster" aria-label="Final player roles"></ul>
+        </section>
+
+        </section>
+        <aside class="sidebar">
+            <section><h2>Players</h2><ul id="roster"></ul></section>
+            <section class="investigations"><h2>Investigated players</h2><ul id="investigated-players"></ul></section>
+        <div id="last-election-result" hidden>
+            <h2>Last Election Result</h2>
+            <p id="election-summary"></p>
+            <ul id="election-ballots"></ul>
+        </div>
+        </aside>
+        </div></main>
+        <script>
+        const apiBase = "https://secret-hitler-yqoq.onrender.com";
+        const lobbyId = new URLSearchParams(location.search).get("code");
+        if (!/^\d{6}$/.test(lobbyId || "")) location.replace("./");
+        document.querySelector("#lobby-code").textContent = lobbyId;
+        const tokenKey = `secret-hitler:${lobbyId}`;
+        async function apiFetch(path, options = {}) {
+            const token = sessionStorage.getItem(tokenKey);
+            const headers = new Headers(options.headers || {});
+            if (token) headers.set("Authorization", `Bearer ${token}`);
+            return fetch(`${apiBase}/lobbies/${lobbyId}/${path}`, {...options, headers});
+        }
+        const phaseTitles = {
+            LOBBY: "Lobby", ROLE_REVEAL: "Role reveal", NOMINATION: "Nomination",
+            VOTING: "Voting", LEGISLATION: "Legislation", EXECACTION: "Executive action",
+            ENDGAMELIB: "Game over", ENDGAMEFASC: "Game over"
+        };
+        const rolePanel = document.querySelector("#role-panel");
+        const form = document.querySelector("#join-form")
+        const startButton = document.querySelector("#start-game");
+        const endgameSection = document.querySelector("#endgame");
+        const endgameHeading = document.querySelector("#endgame-heading");
+        const endgameRoster = document.querySelector("#endgame-roster");
+        const joinStatus = document.querySelector("#join-status");
+        const deathStatus = document.querySelector("#death-status");
+        const roleReveal = document.querySelector("#role-reveal");
+        const gamePhase = document.querySelector("#game-phase");
+        const acknowledgeButton = document.querySelector("#acknowledge");
+        const acknowledgedRole = document.querySelector("#acknowledged-role");
+        const nominationStatus = document.querySelector("#nomination-status");
+        const nominateButton = document.querySelector("#nominate-button");
+        const nomineeSelect = document.querySelector("#nominee-select");
+        const nominationControls = document.querySelector("#nomination-controls");
+        const votingControls = document.querySelector("#voting-controls");
+        const jaButton = document.querySelector("#vote-ja");
+        const neinButton = document.querySelector("#vote-nein");
+        const voteStatus = document.querySelector("#vote-status");
+        const voteMonitor = document.querySelector("#vote-monitor");
+        const lastElectionResult = document.querySelector("#last-election-result");
+        const electionSummary = document.querySelector("#election-summary");
+        const electionBallots = document.querySelector("#election-ballots");
+        const numLiberal = document.querySelector("#num-liberal");
+        const numFascist = document.querySelector("#num-fascist");
+        const electionTracker = document.querySelector("#election-tracker");
+        const legislationControls = document.querySelector("#legislation-controls");
+        const drawingStatus = document.querySelector("#drawing-status");
+        const proposingStatus = document.querySelector("#proposing-status");
+        const legislationStatus = document.querySelector("#legislation-status");
+        const drawButton = document.querySelector("#draw-cards");
+        // const proposeButton = document.querySelector("#president-propose");
+        const discardControls = document.querySelector("#president-discard-controls");
+        const discardSelect = document.querySelector("#president-discard-select");
+        const discardButton = document.querySelector("#president-discard");
+        const enactControls = document.querySelector("#chancellor-enact-controls");
+        const enactSelect = document.querySelector("#chancellor-enact-select");
+        const enactButton = document.querySelector("#chancellor-enact");
+        const vetoStatus = document.querySelector("#veto-status");
+        const vetoRequestControls = document.querySelector("#veto-request-controls");
+        const presidentVetoControls = document.querySelector("#president-veto-controls");
+        const acceptVetoButton = document.querySelector("#accept");
+        const rejectVetoButton = document.querySelector("#reject");
+        const requestVetoButton = document.querySelector("#chancellor-request-veto");
+        const executiveActionControls = document.querySelector("#execaction-controls");
+        const executiveActionStatus = document.querySelector("#executive-action-status");
+        const policyPeekControls = document.querySelector("#policy-peek-controls");
+        const policyPeekButton = document.querySelector("#policy-peek-button");
+        const investigateLoyaltyControls = document.querySelector("#investigate-loyalty-controls");
+        const investigateLoyaltySelect = document.querySelector("#investigate-loyalty-select");
+        const investigateLoyaltyButton = document.querySelector("#investigate-loyalty-button");
+        const specialElectionControls = document.querySelector("#special-election-controls");
+        const specialElectionSelect = document.querySelector("#special-election-select");
+        const specialElectionButton = document.querySelector("#special-election-button");
+        const executeControls = document.querySelector("#execute-controls");
+        const executeSelect = document.querySelector("#execute-select");
+        const executeButton = document.querySelector("#execute-button");
+        const investigatedPlayers = document.querySelector("#investigated-players");
+
+
+        async function refreshRoster() {
+            const response = await apiFetch("players");
+            const { players } = await response.json();
+
+            const roster = document.querySelector("#roster");
+            roster.replaceChildren();
+            for (const player of players) {
+                const item = document.createElement("li");
+                item.textContent = player.name;
+                roster.append(item);
+            }
+        }
+        refreshRoster();
+        setInterval(refreshRoster, 3000);
+
+        async function joinLobby(event) {
+            event.preventDefault();
+            const name = document.querySelector("#name").value;
+            console.log("Joining as", name);
+            const response = await apiFetch("players", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ name }),
+            });
+            const message = document.querySelector("#message");
+            if (response.ok) {
+                message.textContent = "";
+                const body = await response.json();
+                sessionStorage.setItem(tokenKey, body.token);
+                await refreshRoster();
+                await refreshJoinStatus();
+            } else {
+                const body = await response.json();
+                message.textContent = body.error;
+            }
+        }
+        form.addEventListener("submit", joinLobby)
+        async function refreshJoinStatus() {
+            const response = await apiFetch("state", {
+                method: "GET",
+                headers: {"Content-Type": "application/json"},
+            });
+            if (response.status == 401) {
+                form.hidden = false;
+                startButton.hidden = true;
+                gamePhase.textContent = "Lobby";
+                acknowledgedRole.hidden = true;
+                renderRoleReveal(null);
+                nominationStatus.hidden = true;
+                nominationControls.hidden = true;
+                renderVoting(null);
+                renderElectionResult(null);
+                numLiberal.hidden = true;
+                numLiberal.textContent = "";
+                numFascist.hidden = true;
+                numFascist.textContent = "";
+                electionTracker.hidden = true;
+                electionTracker.text = "";
+                joinStatus.textContent = "";
+                deathStatus.hidden = true;
+                drawingStatus.hidden = true;
+                proposingStatus.hidden = true;
+                legislationStatus.hidden = true;
+                renderDraw(null);
+                renderDiscard(null);
+                renderEnact(null);
+                renderVeto(null);
+                renderExecutiveAction(null);
+                renderInvestigatedPlayers(null);
+                renderEndgame(null);
+                return;
+            }
+            if (!response.ok) return;
+
+            const state = await response.json();
+            const me = state.players.find(player => player.id === state.your_player_id);
+
+            form.hidden = true;
+            joinStatus.textContent = `Joined as ${me.name}.`;
+            deathStatus.hidden = me.is_alive !== false;
+            startButton.hidden = state.phase !== "LOBBY" || !state.is_host;
+            numLiberal.hidden = state.phase === "LOBBY";
+            numFascist.hidden = state.phase === "LOBBY";
+            numLiberal.textContent = `Liberal Policies Enacted: ${state.num_liberal}`;
+            numFascist.textContent = `Fascist Policies Enacted: ${state.num_fascist}`;
+            electionTracker.hidden = state.phase === "LOBBY";
+            electionTracker.textContent = `Number of consecutive failed governments: ${state.election_tracker}`;
+            gamePhase.textContent = phaseTitles[state.phase] ?? state.phase;
+            
+            renderRoleReveal(state);
+            renderNomination(state);
+            renderVoting(state);
+            renderElectionResult(state);
+            renderDraw(state);
+            renderDiscard(state);
+            renderEnact(state);
+            renderVeto(state);
+            renderExecutiveAction(state);
+            renderInvestigatedPlayers(state);
+            renderEndgame(state);
+        }
+
+        refreshJoinStatus();
+        setInterval(refreshJoinStatus, 3000);
+        async function startGame() {
+            const response = await apiFetch("start", {
+                method: "POST",
+            });
+            const body = await response.json();
+            const message = document.querySelector("#message");
+            if (response.ok) {
+                // message.textContent = `Game started. Phase: ${body.phase}`;
+                await refreshJoinStatus();
+            } else {
+                message.textContent = body.error;
+            }
+        }
+        document.getElementById("start-game").addEventListener("click", startGame);
+
+        function renderRoleReveal(state) {
+            const roleName = state?.role?.match(/^You are (?:a )?(Liberal|Fascist|Hitler)\./i)?.[1];
+            roleReveal.dataset.role = roleName?.toUpperCase() ?? "";
+            roleReveal.textContent = state?.role ?? "";
+            roleReveal.hidden = state === null || state.phase === "LOBBY";
+            rolePanel.hidden = roleReveal.hidden;
+            acknowledgeButton.hidden = state?.phase !== "ROLE_REVEAL";
+            acknowledgedRole.hidden = state?.phase !== "ROLE_REVEAL";
+        }
+
+        async function acknowledgeRole() {
+            const response = await apiFetch("acknowledge", {
+                method: "POST",
+            });
+            if (response.ok) {
+                await refreshJoinStatus();
+                acknowledgedRole.textContent = "Acknowledged player role.";
+            } else {
+                message.textContent = body.error;
+            }
+        }
+        
+        document.getElementById("acknowledge").addEventListener("click", acknowledgeRole);
+
+        async function renderNomination(state) {
+            nominationControls.hidden = state.phase !== "NOMINATION" || state.your_player_id !== state.pres_candidate_id;
+            nominationStatus.hidden = !["NOMINATION", "VOTING"].includes(state.phase);
+            if (nominationStatus.hidden) return;
+            const president = state.players.find(player => player.id === state.pres_candidate_id);
+            const isPresident = state.your_player_id === state.pres_candidate_id;
+            if (state.phase === "VOTING") {
+                const nominee = state.players.find(player => player.id === state.chancellor_nominee_id);
+                const isChancellor = state.your_player_id === nominee.id;
+                if (isPresident) {
+                    nominationStatus.textContent = `You have nominated ${nominee.name} for Chancellor. Please vote.`;
+                } else if (isChancellor) {
+                    nominationStatus.textContent = `${president.name} has nominated you as Chancellor. Please vote.`;
+                } else {
+                    nominationStatus.textContent = `${president.name} has nominated ${nominee.name} for Chancellor. Please vote.`;
+                }
+                return;
+            }
+            if (isPresident) {
+                nominationStatus.textContent = `You are the president. Please nominate a Chancellor.`
+                nominateButton.hidden = false;
+                const previousChoice = nomineeSelect.value;
+                nomineeSelect.replaceChildren();
+                for (const player of state.players) {
+                    if (state.eligible_chancellors.includes(player.id)) {
+                        const option = document.createElement("option");
+                        option.textContent = player.name;
+                        option.value = String(player.id);
+                        nomineeSelect.append(option);
+                    }
+                }
+
+                if (Array.from(nomineeSelect.options).some(option => option.value === previousChoice)) {
+                    nomineeSelect.value = previousChoice;
+                }
+                
+            } else {
+                nominationStatus.textContent = `The president is ${president.name}. ${president.name} is nominating a Chancellor.`;
+            }
+        }
+
+        nominateButton.addEventListener("click", async () => {
+            if (nomineeSelect.value === "") return;
+
+            const response = await apiFetch("nominate", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ id: Number(nomineeSelect.value) }),
+            })
+
+            if (!response.ok) {
+                const body = await response.json();
+                message.textContent = body.error;
+                return;
+            }
+
+            message.textContent = "";
+            await refreshJoinStatus();
+        })
+
+        function renderVoting(state) {
+            votingControls.hidden = state?.phase !== "VOTING";
+            if (votingControls.hidden) return;
+
+            const me = state.players.find(player => player.id === state.your_player_id);
+            const hasVoted = state.voted.includes(me.id);
+            const canVote = me.is_alive && !hasVoted;
+
+            jaButton.hidden = !canVote;
+            neinButton.hidden = !canVote;
+            voteStatus.textContent = hasVoted ? "Vote recorded." : "";
+            const voterNames = state.players
+                .filter(player => state.voted.includes(player.id))
+                .map(player => player.name);
+
+            voteMonitor.textContent = voterNames.length ? `Voted: ${voterNames.join(", ")}` : "No votes yet.";
+        }
+
+        async function castVote(vote) {
+            const response = await apiFetch("vote", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ vote }),
+            });
+            if (!response.ok) {
+                const body = await response.json();
+                document.querySelector("#message").textContent = body.error;
+                return;
+            }
+            await refreshJoinStatus();
+        } 
+        jaButton.addEventListener("click", () => castVote(true));
+        neinButton.addEventListener("click", () => castVote(false));
+
+        async function renderElectionResult(state) {
+            const result = state?.last_election_result
+            lastElectionResult.hidden = !result;
+            if (!result) {
+                return;
+            }
+            const president = state.players.find(player => player.id === result.presidential_candidate_id);
+            const chancellor = state.players.find(player => player.id === result.chancellor_nominee_id);
+            const numJa = result.ballots.filter(ballot => ballot.vote).length;
+            const numNein = result.ballots.length - numJa;
+            const passed = result.passed ? "Election Passed" : "Election Failed";
+            electionSummary.textContent = `Government on the ballot: 
+                                            President: ${president.name} 
+                                            Chancellor: ${chancellor.name} 
+                                            Vote Tallies: ${numJa} Ja, ${numNein} Nein
+                                            Result: ${passed}`
+            electionBallots.replaceChildren();
+            for (const ballot of result.ballots) {
+                const voter = state.players.find(player => player.id === ballot.player_id);
+                const choice = ballot.vote ? "Ja" : "Nein";
+                const item = document.createElement("li");
+                item.textContent = `${voter.name} voted ${choice}.`;
+                electionBallots.append(item);
+            }
+        }
+
+        async function renderDraw(state) {
+            legislationControls.hidden = state?.phase !== "LEGISLATION";
+            if (legislationControls.hidden) return;
+            const isPresident = state.your_player_id === state.president_id;
+            const isChancellor = state.your_player_id === state.chancellor_id;
+            const president = state.players.find(player => player.id === state.president_id);
+            const chancellor = state.players.find(player => player.id === state.chancellor_id);
+            legislationStatus.hidden = false;
+            drawButton.hidden = !isPresident;
+            // proposeButton.hidden = true;
+            const cards = state.president_draw ?? [];
+            const proposed_cards = state.president_proposal ?? [];
+            const hasDrawn = state.has_drawn;
+            const hasProposed = state.has_proposed;
+            drawButton.hidden = !isPresident || hasDrawn;
+            drawingStatus.hidden = !isPresident || cards.length === 0;
+            proposingStatus.hidden = !isChancellor || proposed_cards.length === 0;
+            
+            // if (isPresident && !hasDrawn) {
+            //     legislationStatus.textContent = `You are the president. Please draw cards.`;
+            // } else if (!hasDrawn) {
+            //     legislationStatus.textContent = `The president is currently drawing cards...`;
+            // } else if (isPresident) {
+            //     legislationStatus.textContent = `You have drawn three policy cards.`;
+            // } else {
+            //     legislationStatus.textContent = `The president has drawn cards and is proposing two cards to the Chancellor...`;
+            // }
+            if (isPresident) {
+                if(!hasDrawn) {
+                    legislationStatus.textContent = `You are the President. Please draw cards.`;
+                } else {
+                    if (!hasProposed) {
+                        legislationStatus.textContent = `You have drawn three policy cards. Choose a policy to discard and propose the other two policies to ${chancellor.name}.`;
+                    } else {
+                        legislationStatus.textContent = `You have proposed two policies to ${chancellor.name}. Waiting for ${chancellor.name} to enact a policy...`;
+                    }                 
+                }
+            } else if (isChancellor) {
+                if (!hasDrawn) {
+                    legislationStatus.textContent = `You are the Chancellor. ${president.name} is currently drawing policy cards.`;
+                } else {
+                    if (!hasProposed) {
+                        legislationStatus.textContent = `You are the Chancellor. ${president.name} has drawn three policy cards and is currently deciding which two policies to propose to you.`;
+                    } else {
+                        legislationStatus.textContent = `You are the Chancellor. ${president.name} has proposed two policies to you.`;
+                    }    
+                }
+            } else {
+                if (!hasDrawn) {
+                    legislationStatus.textContent = `${president.name} is currently drawing three policy cards...`;
+                } else {
+                    if (!hasProposed) {
+                        legislationStatus.textContent = `${president.name} has drawn three policy cards and is proposing two policies to ${chancellor.name}...`;
+                    } else {
+                        legislationStatus.textContent = `${president.name} has proposed two policies to ${chancellor.name}. Waiting for ${chancellor.name} to enact a policy...`;
+                    }
+                }     
+            }
+            drawingStatus.textContent = `You have drawn the following cards: ${cards.join(", ")}`;
+            proposingStatus.textContent = `${president.name} has proposed the following two policies: ${proposed_cards.join(", ")}`;
+        }
+
+        async function drawCards() {
+            const response = await apiFetch("legislation/draw", {
+                method: "POST",
+            });
+            if (!response.ok) {
+                const body = await response.json();
+                document.querySelector("#message").textContent = body.error;
+                return;
+            }
+            await refreshJoinStatus();
+        }
+        drawButton.addEventListener("click", drawCards);
+
+        async function renderDiscard(state) {
+            const canDiscard = state?.phase === "LEGISLATION"
+                && state.your_player_id === state.president_id
+                && state.president_draw?.length === 3;
+            discardControls.hidden = !canDiscard;
+            if (!canDiscard) return;
+            const isPresident = state.your_player_id === state.president_id;
+            if (!isPresident) return;
+            const previousChoice = discardSelect.value;
+            discardSelect.replaceChildren();
+            for (const card of state.president_draw) {
+                const option = document.createElement("option");
+                option.textContent = card;
+                option.value = card;
+                discardSelect.append(option);
+            }
+            if (Array.from(discardSelect.options).some(option => option.value === previousChoice)) {
+                discardSelect.value = previousChoice;
+            }
+        }
+
+        async function discardAndPropose() {
+            if (discardSelect.value === "") return;
+
+            const response = await apiFetch("legislation/discard-propose", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ "card": discardSelect.value }),
+            });
+
+            if (!response.ok) {
+                const body = await response.json();
+                message.textContent = body.error;
+                return;
+            }
+
+            message.textContent = "";
+            await refreshJoinStatus();
+        }
+        
+        discardButton.addEventListener("click", discardAndPropose);
+        async function renderEnact(state) {
+            const cards = state?.president_proposal ?? [];
+            const canEnact = state?.phase === "LEGISLATION"
+                && state.your_player_id === state.chancellor_id
+                && cards.length === 2
+                && state.veto_status !== "PENDING";
+            enactControls.hidden = !canEnact;
+            if (!canEnact) return;
+            const isChancellor = state.your_player_id === state.chancellor_id;
+            if (!isChancellor) return;
+            const previousChoice = enactSelect.value;
+            enactSelect.replaceChildren();
+            for (const card of state.president_proposal) {
+                const option = document.createElement("option");
+                option.textContent = card;
+                option.value = card;
+                enactSelect.append(option);
+            }
+            if (Array.from(enactSelect.options).some(option => option.value === previousChoice)) {
+                enactSelect.value = previousChoice;
+            }
+        }
+
+        async function enactPolicy() {
+            if (enactSelect.value === "") return;
+
+            const response = await apiFetch("legislation/enact-policy", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ "card": enactSelect.value }),
+            });
+            if (!response.ok) {
+                const body = await response.json();
+                message.textContent = body.error;
+                return;
+            }
+            message.textContent = "";
+            await refreshJoinStatus();
+        }        
+
+        enactButton.addEventListener("click", enactPolicy);
+
+        function renderVeto(state) {
+            if (state?.phase !== "LEGISLATION") {
+                vetoRequestControls.hidden = true;
+                presidentVetoControls.hidden = true;
+                vetoStatus.hidden = true;
+                return;
+            }
+            const isPresident = state.your_player_id === state.president_id;
+            const isChancellor = state.your_player_id === state.chancellor_id;
+            const canRequest = isChancellor && state.president_proposal?.length === 2
+                && state.num_fascist === 5 && state.veto_status === "NOT_REQUESTED";
+            vetoRequestControls.hidden = !canRequest;
+            presidentVetoControls.hidden = !isPresident || state.veto_status !== "PENDING";
+            vetoStatus.hidden = !["PENDING", "DECLINED"].includes(state.veto_status);
+            if (vetoStatus.hidden) return;
+
+            const president = state.players.find(player => player.id === state.president_id);
+            const chancellor = state.players.find(player => player.id === state.chancellor_id);
+            if (state.veto_status === "PENDING") {
+                if (isPresident) {
+                    vetoStatus.textContent = `${chancellor.name} has requested a veto. Please accept or reject this request.`
+                } else if (isChancellor) {
+                    vetoStatus.textContent = `You have requested a veto from ${president.name}. Waiting on ${president.name}'s response...`;
+                } else {
+                    vetoStatus.textContent = `${chancellor.name} has requested a veto from ${president.name}. Wait on ${president.name}'s response...`;
+                }
+            } else if (state.veto_status === "DECLINED") {
+                if (isPresident) {
+                    vetoStatus.textContent = `You have declined the veto. ${chancellor.name} will enact a policy as usual.`;
+                } else if (isChancellor) {
+                    vetoStatus.textContent = `${president.name} has declined your veto request. Please enact a policy as usual.`;
+                } else {
+                    vetoStatus.textContent = `${president.name} has declined ${chancellor.name}'s veto request. ${chancellor.name} will enact a policy as usual.`;
+                }
+            } 
+        }
+
+        async function processRequestVeto() {
+            const response = await apiFetch("legislation/request-veto", {
+                method: "POST",
+            });
+            if (!response.ok) {
+                const body = await response.json();
+                message.textContent = body.error;
+            }
+            await refreshJoinStatus();
+        }
+
+        requestVetoButton.addEventListener("click", processRequestVeto);
+
+        async function respondToVeto(accept) {
+            const response = await apiFetch("legislation/respond-veto", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ accept }),
+            });
+            if (!response.ok) {
+                const body = await response.json();
+                message.textContent = body.error;
+                return;
+            }
+            message.textContent = "";
+            await refreshJoinStatus();
+        }
+
+        acceptVetoButton.addEventListener("click", () => respondToVeto(true));
+        rejectVetoButton.addEventListener("click", () => respondToVeto(false));
+
+        async function renderExecutiveAction(state) {
+            const canEA = state?.phase === "EXECACTION";
+            executiveActionControls.hidden = !canEA;
+            if (!canEA) return;
+            const pres_power = state.presidential_power;
+            const isPresident = state.your_player_id === state.president_id;
+            const president = state.players.find(player => player.id === state.president_id);
+            policyPeekControls.hidden = !isPresident || pres_power !== "POLICY_PEEK";
+            investigateLoyaltyControls.hidden = !isPresident || pres_power !== "INVESTIGATE_LOYALTY";
+            specialElectionControls.hidden = !isPresident || pres_power !== "SPECIAL_ELECTION";
+            executeControls.hidden = !isPresident || pres_power !== "EXECUTION";
+            if (isPresident) {
+                executiveActionStatus.textContent = `You are the president. The current power is ${pres_power}.`;
+            } else {
+                executiveActionStatus.textContent = `${president.name} is currently exercising the following power: ${pres_power}.`;
+                return;
+            }
+            if (pres_power == "POLICY_PEEK") {
+                return;
+            } else if (pres_power === "INVESTIGATE_LOYALTY") {
+                const previousChoice = investigateLoyaltySelect.value;
+                investigateLoyaltySelect.replaceChildren();
+                for (const player of state.players) {
+                    if (state.eligible_target_ids.includes(player.id)) {
+                        const option = document.createElement("option");
+                        option.textContent = player.name;
+                        option.value = String(player.id);
+                        investigateLoyaltySelect.append(option);
+                    }
+                    
+                }
+                if (Array.from(investigateLoyaltySelect.options).some(option => option.value === previousChoice)) {
+                    investigateLoyaltySelect.value = previousChoice;
+                }
+            } else if (pres_power === "SPECIAL_ELECTION")  {
+                const previousChoice = specialElectionSelect.value;
+                specialElectionSelect.replaceChildren();
+                for (const player of state.players) {
+                    if (state.eligible_target_ids.includes(player.id)) {
+                        const option = document.createElement("option");
+                        option.textContent = player.name;
+                        option.value = String(player.id);
+                        specialElectionSelect.append(option);
+                    }
+                    
+                }
+                if (Array.from(specialElectionSelect.options).some(option => option.value === previousChoice)) {
+                    specialElectionSelect.value = previousChoice;
+                }
+            } else if (pres_power === "EXECUTION") { // execution
+                const previousChoice = executeSelect.value;
+                executeSelect.replaceChildren();
+                for (const player of state.players) {
+                    if (state.eligible_target_ids.includes(player.id)) {
+                        const option = document.createElement("option");
+                        option.textContent = player.name;
+                        option.value = String(player.id);
+                        executeSelect.append(option);
+                    }
+                    
+                }
+                if (Array.from(executeSelect.options).some(option => option.value === previousChoice)) {
+                    executeSelect.value = previousChoice;
+                }
+            }
+        }
+
+        async function processPolicyPeek() {
+            const response = await apiFetch("executive/peek", {
+                method: "POST",
+            });
+            const body = await response.json();
+            if (!response.ok) {
+                document.querySelector("#message").textContent = body.error;
+                return;
+            }
+            const cards = body["cards"];
+            window.alert(`These are the top three cards on the policy deck: ${cards.join(", ")}`);
+            await refreshJoinStatus();
+        }
+
+        async function processInvestigateLoyalty() {
+            const selected = investigateLoyaltySelect.selectedOptions[0];
+            if (!selected) return;
+
+            const targetId = Number(selected.value);
+            const targetName = selected.textContent;
+
+            const response = await apiFetch("executive/investigate", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ "id": targetId }),
+            });
+            const body = await response.json();
+            if (!response.ok) {
+                message.textContent = body.error;
+                return;
+            }
+            // const investigatee = state.players.find(player => player.id === investigateLoyaltySelect.value);
+            window.alert(`${targetName} is a ${body["party"]}.`);
+            message.textContent = "";
+            await refreshJoinStatus();
+        }
+
+        async function renderInvestigatedPlayers(state) {
+            investigatedPlayers.replaceChildren();
+            if (!state) return;
+            for (const player of state.investigated_players) {
+                const item = document.createElement("li");
+                item.textContent = player.name;
+                investigatedPlayers.append(item);
+            }
+        }
+
+        async function processSpecialElection() {
+            const selected = specialElectionSelect.selectedOptions[0];
+            if (!selected) return;
+
+            const targetId = Number(selected.value);
+            const targetName = selected.textContent;
+
+            const response = await apiFetch("executive/special-election", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ "id": targetId }),
+            });
+            if (!response.ok) {
+                const body = await response.json();
+                message.textContent = body.error;
+                return;
+            }
+            window.alert(`You have appointed ${targetName} to be the next President for this Special Election.`)
+            message.textContent = "";
+            await refreshJoinStatus();
+        }
+        
+        async function processExecute() {
+            const selected = executeSelect.selectedOptions[0];
+            if (!selected) return;
+
+            const targetId = Number(selected.value);
+            const targetName = selected.textContent;
+
+            const response = await apiFetch("executive/execute", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ "id": targetId }),
+            });
+            if (!response.ok) {
+                const body = await response.json();
+                message.textContent = body.error;
+                return;
+            }
+            window.alert(`You have executed ${targetName}.`);
+            message.textContent = "";
+            await refreshJoinStatus();
+        }
+
+        policyPeekButton.addEventListener("click", processPolicyPeek);
+        investigateLoyaltyButton.addEventListener("click", processInvestigateLoyalty);
+        specialElectionButton.addEventListener("click", processSpecialElection);
+        executeButton.addEventListener("click", processExecute);
+
+        async function renderEndgame(state) {
+            const gameEnded = state?.phase === "ENDGAMELIB" || state?.phase === "ENDGAMEFASC";
+            endgameSection.hidden = !gameEnded;
+            if (!gameEnded) return;
+            const team = state.winner === "LIBERAL" ? "Liberals" : "Fascists";
+            endgameHeading.dataset.role = state.winner;
+            endgameHeading.textContent = state.you_won
+                ? `Victory! ${team} win!`
+                : `Defeat. ${team} win.`;
+            endgameRoster.replaceChildren();
+            for (const player of state.players) {
+                const item = document.createElement("li");
+                const role = document.createElement("strong");
+                role.dataset.role = player.role;
+                role.textContent = player.role;
+                item.append(`${player.name}: `, role);
+                endgameRoster.append(item);
+            }
+        }
+        </script>
+        
+    </body>
+</html>
