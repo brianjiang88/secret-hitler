@@ -1,0 +1,74 @@
+:root {
+  --ink: #171d1e;
+  --panel: #eaf3f8;
+  --green: #a6e29d;
+  --line: 2px solid var(--ink);
+  font: 16px/1.55 "Courier New", Courier, monospace;
+  color: var(--ink);
+  background: aliceblue;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+main { width: min(1040px, 92%); margin: clamp(24px, 7vh, 80px) auto; }
+h1, h2, p { margin: 0 0 .8rem; }
+h1, h2 { line-height: 1.08; }
+h2 { font-size: 1.45rem; }
+h1 span { color: #497448; }
+a { color: inherit; text-underline-offset: 4px; }
+button, input, select { font: inherit; border: var(--line); border-radius: 8px; padding: .55rem .9rem; max-width: 100%; }
+input, select { background: white; color: var(--ink); }
+button { background: var(--green); color: var(--ink); font-weight: bold; cursor: pointer; }
+button:hover { background: #c0edba; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 3px solid #386da1; outline-offset: 3px; }
+label { display: block; margin: .7rem 0 .35rem; }
+.landing, .room-layout { display: grid; gap: 1.5rem; }
+.landing { grid-template-columns: 1.1fr 1fr; align-items: center; min-height: 76vh; }
+.cover, .entry-panel, .play-panel, .sidebar > *, .room-header {
+  border: var(--line); border-radius: 18px; background: var(--panel);
+  padding: clamp(20px, 3vw, 40px); min-width: 0;
+}
+.cover { text-align: center; padding-block: clamp(40px, 9vh, 100px); }
+.cover h1 { font-size: clamp(3.4rem, 7vw, 6rem); letter-spacing: -.075em; }
+.deck-art { display: flex; justify-content: center; margin: 0 auto 1.5rem; }
+.deck-art i { display: block; width: 33px; height: 47px; border: var(--line); border-radius: 5px; background: aliceblue; transform: rotate(-14deg); }
+.deck-art i + i { margin-left: -12px; transform: rotate(0); background: #c8d7dc; }
+.deck-art i:last-child { transform: rotate(14deg); background: var(--green); }
+.entry-panel input { display: block; width: 100%; margin-bottom: .85rem; letter-spacing: .18em; }
+.create-room { margin-top: 2rem; padding-top: 1.6rem; border-top: 1px solid #91a4aa; }
+.secondary { background: white; }
+.error { color: #8e2634; }
+.room-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; background: #d2dfe3; }
+.room-header h1 { margin: .5rem 0 0; font-size: clamp(2rem, 5vw, 3.8rem); letter-spacing: -.065em; }
+.room-code code { display: block; font: bold 1.5rem/1.4 "Courier New", monospace; letter-spacing: .12em; }
+.board { display: flex; flex-wrap: wrap; gap: .7rem; }
+.board p { margin: 1rem 0 0; padding: .35rem .75rem; border: var(--line); border-radius: 8px; background: white; }
+.room-layout { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); margin-top: 1.5rem; align-items: start; }
+.sidebar { display: grid; gap: 1rem; min-width: 0; }
+.room-layout { overflow-wrap: anywhere; }
+ul { padding-left: 1.4rem; margin-bottom: 0; }
+details { margin-block: 1rem; padding: .7rem; border: 1px dashed currentColor; border-radius: 8px; }
+summary { cursor: pointer; font-weight: bold; }
+pre, #election-summary { white-space: pre-line; font: inherit; }
+p:empty, .investigations:has(ul:empty) { display: none; }
+@media (max-width: 700px) {
+  .landing, .room-layout { grid-template-columns: 1fr; }
+  .room-header { flex-wrap: wrap; }
+  .cover { padding-block: 1.5rem; }
+  .cover h1 br { display: none; }
+  .cover h1 br::after { content: " "; }
+}
+
+#num-liberal, [data-role="LIBERAL"] { color: #18588a; }
+#num-fascist, [data-role="FASCIST"], [data-role="HITLER"] { color: #984009; }
+#role-reveal { font-weight: bold; }
+
+#death-status {
+  margin-block: 1rem;
+  padding: .85rem 1rem;
+  border: 2px solid #a65454;
+  border-radius: 12px;
+  background: #fce8e8;
+  color: #702d2d;
+}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Secret Hitler · Game rooms</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='lobby.css') }}">
+</head>
+<body class="home">
+    <main class="landing">
+        <header class="cover">
+            <div class="deck-art" aria-hidden="true"><i></i><i></i><i></i></div>
+            <h1>Secret <br>Hitler<span>.</span></h1>
+            <p>Social deduction for 5–10 players</p>
+        </header>
+        <div class="entry-panel">
+            <form method="post" action="{{ url_for('join_lobby') }}">
+                <h2>Join a lobby</h2>
+                <label for="code">Six-digit lobby code</label>
+                <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required>
+                {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+                <button type="submit">Join lobby <span aria-hidden="true">→</span></button>
+            </form>
+            <form class="create-room" method="post" action="{{ url_for('create_lobby') }}">
+                <h2>Hosting?</h2>
+                <p>Create a lobby and share its code with your group.</p>
+                <button class="secondary" type="submit">Create lobby</button>
+            </form>
+        </div>
+    </main>
+</body>
+</html>
