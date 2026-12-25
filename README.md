@@ -16,3 +16,12 @@ Pages. The frontend calls the Render server at
 The Render URL remains the API endpoint. Player tokens are stored in the
 browser's session storage. Before closing the tab, players can save their private rejoin link to resume their seat while the lobby exists. As before,
 active lobbies live only in server memory and disappear when Render restarts.
+
+## Check live lobbies
+
+Search the Render service logs for `Lobby created:` to see new lobby codes and
+their creation times. To see the current inventory, generate a separate
+`LOBBY_ADMIN_PASSWORD` in the Render service environment and deploy. Open
+[the lobby inventory](https://secret-hitler-yqoq.onrender.com/admin/lobbies)
+and sign in with username `admin` and that password. The JSON lists each
+in-memory lobby's code, phase, and player count, including finished games.

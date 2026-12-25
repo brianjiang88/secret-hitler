@@ -72,3 +72,10 @@ p:empty, .investigations:has(ul:empty) { display: none; }
   background: #fce8e8;
   color: #702d2d;
 }
+
+.game-credit {
+  width: min(70ch, 92%);
+  margin: 0 auto 2rem;
+  text-align: center;
+  font-size: .875rem;
+}

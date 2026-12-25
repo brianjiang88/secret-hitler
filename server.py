@@ -4,9 +4,11 @@ from policies import POLICY
 from player import Player
 from flask import request, session, render_template, redirect, url_for, Blueprint, g
 from uuid import uuid4
+import logging
 import os, secrets
 
 app = Flask(__name__)
+app.logger.setLevel(logging.INFO)
 app.config["SECRET_KEY"] = os.environ["FLASK_SECRET_KEY"]
 lobbies = {}
 player_tokens = {}
@@ -35,9 +37,29 @@ def create_lobby():
         if lobby_id not in lobbies:
             break
     lobbies[lobby_id] = GameState()
+    app.logger.info("Lobby created: %s", lobby_id)
     if request.accept_mimetypes.best == "application/json":
         return {"lobby_id": lobby_id}, 201
     return redirect(url_for("lobby.lobby_page", lobby_id=lobby_id), code=303)
+
+@app.get("/admin/lobbies")
+def admin_lobbies():
+    password = os.environ.get("LOBBY_ADMIN_PASSWORD")
+    if not password:
+        return {"error": "Not found."}, 404
+    auth = request.authorization
+    if (not auth or auth.type != "basic" or auth.username != "admin"
+            or not secrets.compare_digest((auth.password or "").encode(), password.encode())):
+        return {"error": "Admin login required."}, 401, {
+            "WWW-Authenticate": 'Basic realm="Lobby administration"',
+            "Cache-Control": "no-store",
+        }
+    rooms = [
+        {"code": code, "phase": game.phase.name, "player_count": len(game.players)}
+        for code, game in lobbies.copy().items()
+    ]
+    return {"lobbies": rooms}, 200, {"Cache-Control": "no-store"}
+
 
 @app.post("/join")
 def join_lobby():

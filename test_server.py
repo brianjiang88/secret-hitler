@@ -15,6 +15,23 @@ class PlayerRouteTests(unittest.TestCase):
         self.addCleanup(lobby.stop)
         self.client = server.app.test_client()
 
+    def test_admin_lobby_inventory(self):
+        with patch.dict(os.environ, {"LOBBY_ADMIN_PASSWORD": ""}):
+            self.assertEqual(self.client.get("/admin/lobbies").status_code, 404)
+        with patch.dict(os.environ, {"LOBBY_ADMIN_PASSWORD": "test-password"}):
+            for auth in (None, ("admin", "incorrect")):
+                self.assertEqual(self.client.get("/admin/lobbies", auth=auth).status_code, 401)
+            with self.assertLogs(server.app.logger, "INFO") as logs:
+                created = self.client.post("/lobbies", headers={"Accept": "application/json"})
+            code = created.json["lobby_id"]
+            self.assertIn(f"Lobby created: {code}", logs.output[0])
+            self.client.post(f"/lobbies/{code}/players", json={"name": "Ada"})
+            result = self.client.get("/admin/lobbies", auth=("admin", "test-password"))
+            self.assertEqual(result.status_code, 200)
+            self.assertTrue(result.cache_control.no_store)
+            self.assertIn({"code": code, "phase": "LOBBY", "player_count": 1},
+                          result.json["lobbies"])
+
     def test_new_lobby_has_empty_roster(self):
         response = self.client.get("/lobbies/test/players")
         self.assertEqual(response.status_code, 200)
