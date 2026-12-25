@@ -11,6 +11,10 @@
         <header class="room-header"><div><a href="./">Game rooms</a><h1>Secret Hitler<span>.</span></h1></div>
             <div class="room-code">Lobby code <code><span id="lobby-code"></span></code></div>
         </header>
+        <section id="expired-lobby" class="play-panel" role="status" hidden>
+            <h2>This lobby has ended.</h2>
+            <a href="./">Back to Game rooms</a>
+        </section>
         <div class="board" aria-label="Policy board">
             <p id="num-liberal" hidden></p><p id="num-fascist" hidden></p><p id="election-tracker" hidden></p>
         </div>
@@ -23,6 +27,11 @@
         </form>
 
         <p id="join-status"></p>
+        <details id="seat-recovery" hidden>
+            <summary>Save my private rejoin link</summary>
+            <label for="rejoin-link">Copy this link to return to your seat. Anyone with it can play as you.</label>
+            <input id="rejoin-link" type="text" readonly>
+        </details>
         <p id="death-status" role="status" hidden><strong>You are dead.</strong></p>
         <details id="role-panel" hidden><summary>Your private role</summary><pre id="role-reveal" hidden></pre></details>
         <button id="acknowledge" type="button" hidden>Acknowledge Role</button>
@@ -117,6 +126,23 @@
         if (!/^\d{6}$/.test(lobbyId || "")) location.replace("./");
         document.querySelector("#lobby-code").textContent = lobbyId;
         const tokenKey = `secret-hitler:${lobbyId}`;
+        const recoveryPanel = document.querySelector("#seat-recovery");
+        const recoveryLink = document.querySelector("#rejoin-link");
+        recoveryLink.addEventListener("focus", () => recoveryLink.select());
+        const recoveryToken = new URLSearchParams(location.hash.slice(1)).get("seat");
+        if (recoveryToken) {
+            sessionStorage.setItem(tokenKey, recoveryToken);
+            history.replaceState(null, "", location.pathname + location.search);
+        }
+
+        function showExpiredLobby() {
+            clearInterval(rosterTimer);
+            clearInterval(stateTimer);
+            document.querySelector(".board").hidden = true;
+            document.querySelector(".room-layout").hidden = true;
+            document.querySelector("#expired-lobby").hidden = false;
+        }
+
         async function apiFetch(path, options = {}) {
             const token = sessionStorage.getItem(tokenKey);
             const headers = new Headers(options.headers || {});
@@ -191,6 +217,8 @@
 
         async function refreshRoster() {
             const response = await apiFetch("players");
+            if (response.status === 404) return showExpiredLobby();
+            if (!response.ok) return;
             const { players } = await response.json();
 
             const roster = document.querySelector("#roster");
@@ -201,8 +229,7 @@
                 roster.append(item);
             }
         }
-        refreshRoster();
-        setInterval(refreshRoster, 3000);
+
 
         async function joinLobby(event) {
             event.preventDefault();
@@ -231,7 +258,11 @@
                 method: "GET",
                 headers: {"Content-Type": "application/json"},
             });
+            if (response.status === 404) return showExpiredLobby();
             if (response.status == 401) {
+                recoveryPanel.hidden = true;
+                recoveryPanel.open = false;
+                recoveryLink.value = "";
                 form.hidden = false;
                 startButton.hidden = true;
                 gamePhase.textContent = "Lobby";
@@ -266,6 +297,10 @@
             const state = await response.json();
             const me = state.players.find(player => player.id === state.your_player_id);
 
+            const token = sessionStorage.getItem(tokenKey);
+            recoveryPanel.hidden = !token;
+            if (token) recoveryLink.value = location.origin + location.pathname + location.search
+                + "#seat=" + encodeURIComponent(token);
             form.hidden = true;
             joinStatus.textContent = `Joined as ${me.name}.`;
             deathStatus.hidden = me.is_alive !== false;
@@ -291,8 +326,10 @@
             renderEndgame(state);
         }
 
+        const rosterTimer = setInterval(refreshRoster, 3000);
+        const stateTimer = setInterval(refreshJoinStatus, 3000);
+        refreshRoster();
         refreshJoinStatus();
-        setInterval(refreshJoinStatus, 3000);
         async function startGame() {
             const response = await apiFetch("start", {
                 method: "POST",

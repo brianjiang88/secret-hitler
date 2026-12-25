@@ -14,5 +14,5 @@ Pages. The frontend calls the Render server at
 4. Open `https://brianjiang88.github.io/secret-hitler/` and create a lobby.
 
 The Render URL remains the API endpoint. Player tokens are stored in the
-browser's session storage and are lost when that tab is closed. As before,
+browser's session storage. Before closing the tab, players can save their private rejoin link to resume their seat while the lobby exists. As before,
 active lobbies live only in server memory and disappear when Render restarts.
